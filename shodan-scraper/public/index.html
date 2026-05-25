@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Shodan Scraper → ELK</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Courier New',monospace;background:#0d1117;color:#e6edf3;min-height:100vh;padding:24px}
+h1{color:#58a6ff;font-size:1.4rem;margin-bottom:4px}
+.subtitle{color:#8b949e;font-size:.85rem;margin-bottom:24px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:20px;margin-bottom:16px}
+.card h2{color:#f0883e;font-size:.85rem;text-transform:uppercase;letter-spacing:.08em;margin-bottom:14px}
+.field-row{display:grid;grid-template-columns:150px 1fr;gap:8px;align-items:center;margin-bottom:10px}
+label{color:#8b949e;font-size:.8rem;text-align:right}
+input,select{background:#0d1117;border:1px solid #30363d;border-radius:4px;color:#e6edf3;
+  padding:7px 10px;font-family:inherit;font-size:.85rem;width:100%;transition:border .2s}
+input:focus,select:focus{outline:none;border-color:#58a6ff}
+input[type=checkbox]{width:auto;accent-color:#f0883e;cursor:pointer}
+input[type=number]{width:100px}
+
+/* Countries */
+.countries{display:flex;flex-wrap:wrap;gap:6px}
+.country-btn{background:#21262d;border:1px solid #30363d;border-radius:4px;
+  padding:5px 10px;font-size:.78rem;cursor:pointer;transition:all .15s;color:#c9d1d9}
+.country-btn:hover,.country-btn.active{background:#1f6feb;border-color:#58a6ff;color:#fff}
+
+/* Toggle switches */
+.toggle-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.toggle-label{color:#c9d1d9;font-size:.82rem;cursor:pointer}
+.toggle-sub{color:#8b949e;font-size:.75rem;margin-left:4px}
+
+/* Query preview */
+.query-preview{background:#0d1117;border:1px solid #21262d;border-radius:4px;
+  padding:10px 12px;font-size:.82rem;color:#79c0ff;word-break:break-all;margin-top:4px}
+.qp-label{color:#8b949e;font-size:.72rem;margin-bottom:4px}
+
+/* Presets */
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{background:#21262d;border:1px solid #30363d;border-radius:20px;padding:4px 12px;
+  font-size:.75rem;cursor:pointer;transition:all .2s;color:#8b949e}
+.chip:hover{border-color:#58a6ff;color:#58a6ff}
+
+/* Mode cards */
+.mode-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px}
+.mode-card{background:#0d1117;border:2px solid #30363d;border-radius:6px;padding:12px;
+  cursor:pointer;transition:all .2s;text-align:center}
+.mode-card:hover,.mode-card.active{border-color:#58a6ff;background:#0d1f38}
+.mode-card .icon{font-size:1.4rem;margin-bottom:6px}
+.mode-card .name{font-size:.82rem;color:#c9d1d9;font-weight:bold}
+.mode-card .desc{font-size:.7rem;color:#8b949e;margin-top:3px}
+
+/* Buttons */
+.actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+button{background:#238636;border:1px solid #2ea043;border-radius:6px;color:#fff;
+  cursor:pointer;font-family:inherit;font-size:.85rem;padding:9px 18px;transition:all .2s}
+button:hover{background:#2ea043}
+button.secondary{background:#21262d;border-color:#30363d;color:#c9d1d9}
+button.secondary:hover{background:#30363d}
+button.danger{background:#b62324;border-color:#da3633}
+button.danger:hover{background:#da3633}
+button:disabled{opacity:.45;cursor:not-allowed}
+
+/* Log */
+#log{background:#0d1117;border:1px solid #21262d;border-radius:4px;
+  padding:10px;font-size:.76rem;height:160px;overflow-y:auto;color:#7ee787}
+.log-info{color:#58a6ff}
+.log-warn{color:#d29922}
+.log-err{color:#f85149}
+.log-tick{color:#bc8cff}
+.log-port{color:#f0883e}
+
+/* Live ticker */
+#liveTicker{background:#0d1117;border:1px solid #21262d;border-radius:4px;
+  padding:8px 12px;font-size:.8rem;display:none;margin-bottom:10px}
+.ticker-date{color:#bc8cff;font-weight:bold}
+.ticker-port{color:#f0883e}
+.ticker-count{color:#7ee787}
+
+/* Results */
+.results-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.badge{background:#1f6feb;border-radius:20px;padding:2px 10px;font-size:.75rem}
+.badge.green{background:#238636}
+table{width:100%;border-collapse:collapse;font-size:.76rem}
+th{background:#21262d;color:#8b949e;padding:8px 10px;text-align:left;position:sticky;top:0;z-index:1}
+td{padding:6px 10px;border-bottom:1px solid #21262d;vertical-align:top}
+tr:hover td{background:#0d1f38}
+.ip{color:#79c0ff;font-weight:bold}
+.port-cell{color:#f0883e;font-weight:bold}
+.org-cell{color:#a5d6ff;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{background:#21262d;border-radius:3px;padding:1px 5px;font-size:.68rem;margin-right:2px;color:#8b949e}
+.table-wrap{max-height:400px;overflow-y:auto;border:1px solid #30363d;border-radius:4px}
+.sep{border:none;border-top:1px solid #30363d;margin:16px 0}
+
+/* Continuous stats bar */
+.stats-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+.stat-box{background:#0d1117;border:1px solid #30363d;border-radius:4px;padding:8px 12px;text-align:center}
+.stat-num{font-size:1.3rem;color:#58a6ff;font-weight:bold}
+.stat-lbl{font-size:.7rem;color:#8b949e}
+</style>
+</head>
+<body>
+
+<h1>⚡ Shodan Scraper</h1>
+<p class="subtitle">Collecte → ELK Stack</p>
+
+<!-- ── Query Builder ── -->
+<div class="card">
+  <h2>🔍 Query Builder</h2>
+
+  <div class="presets">
+    <span class="chip" onclick="applyPreset('country')">Par pays</span>
+    <span class="chip" onclick="applyPreset('port')">Pays + Port</span>
+    <span class="chip" onclick="applyPreset('product')">Pays + Produit</span>
+    <span class="chip" onclick="applyPreset('vuln')">CVE</span>
+  </div>
+
+  <div class="field-row">
+    <label>Pays</label>
+    <div>
+      <div class="countries" id="countryPicker">
+        <button class="country-btn active" data-code="SE" onclick="pickCountry(this)">🇸🇪 SE</button>
+        <button class="country-btn" data-code="FR" onclick="pickCountry(this)">🇫🇷 FR</button>
+        <button class="country-btn" data-code="DE" onclick="pickCountry(this)">🇩🇪 DE</button>
+        <button class="country-btn" data-code="US" onclick="pickCountry(this)">🇺🇸 US</button>
+        <button class="country-btn" data-code="GB" onclick="pickCountry(this)">🇬🇧 GB</button>
+        <button class="country-btn" data-code="NL" onclick="pickCountry(this)">🇳🇱 NL</button>
+        <button class="country-btn" data-code="CN" onclick="pickCountry(this)">🇨🇳 CN</button>
+        <button class="country-btn" data-code="RU" onclick="pickCountry(this)">🇷🇺 RU</button>
+        <input id="customCountry" maxlength="2" placeholder="??" title="Saisir code ISO"
+          style="width:52px;text-align:center;text-transform:uppercase;padding:5px 6px;font-weight:bold;font-size:.85rem"
+          oninput="onCustomCountry(this)"/></div>
+    </div>
+  </div>
+
+  <div class="field-row">
+    <label>Port (manuel)</label>
+    <input id="portField" placeholder='ex: 443 — laisse vide pour "port par port"' oninput="buildQuery()"/>
+  </div>
+
+  <div class="field-row">
+    <label>Produit</label>
+    <input id="productField" placeholder='ex: nginx, "Apache httpd"' oninput="buildQuery()"/>
+  </div>
+
+  <div class="field-row">
+    <label>Vuln (CVE)</label>
+    <input id="vulnField" placeholder="ex: CVE-2021-44228" oninput="buildQuery()"/>
+  </div>
+
+  <div class="field-row">
+    <label>+ Termes libres</label>
+    <input id="customQuery" placeholder='ex: org:"OVH" city:"Paris" — s\'ajoute aux filtres' oninput="buildQuery()"/>
+  </div>
+
+  <div class="field-row">
+    <label>Query</label>
+    <div>
+      <div class="qp-label">Aperçu final</div>
+      <div class="query-preview" id="queryPreview">country:"SE"</div>
+    </div>
+  </div>
+
+  <hr class="sep"/>
+
+  <!-- Options -->
+  <div class="toggle-row">
+    <input type="checkbox" id="useDate" onchange="buildQuery()"/>
+    <label class="toggle-label" for="useDate">
+      📅 Ajouter <code>Date: now</code>
+      <span class="toggle-sub" id="nowDisplay"></span>
+    </label>
+  </div>
+
+  <div class="toggle-row">
+    <input type="checkbox" id="portByPort" onchange="buildQuery()"/>
+    <label class="toggle-label" for="portByPort">
+      🔌 Port par port <span class="toggle-sub">(scrape le facet, puis chaque port séparément)</span>
+    </label>
+  </div>
+
+  <div class="toggle-row">
+    <input type="checkbox" id="continuous" onchange="toggleContinuous()"/>
+    <label class="toggle-label" for="continuous">
+      🔄 Mode continu <span class="toggle-sub">(incrémente la date de 1s à chaque tick)</span>
+    </label>
+  </div>
+
+  <div id="continuousOptions" style="display:none;margin-top:8px;padding:10px;background:#0d1117;border:1px solid #21262d;border-radius:4px">
+    <div class="field-row">
+      <label>Date de départ</label>
+      <input type="datetime-local" id="startDateInput" step="1"/>
+    </div>
+    <div class="field-row" style="margin-top:8px">
+      <label>Pages / port</label>
+      <input type="number" id="maxPagesPort" value="1" min="1" max="10" style="width:80px"/>
+    </div>
+    <div class="field-row" style="margin-top:8px">
+      <label>Streams parallèles</label>
+      <div style="display:flex;align-items:center;gap:10px">
+        <input type="number" id="streamCount" value="1" min="1" max="20" style="width:70px"
+          oninput="onStreamCountChange(this)"/>
+        <span id="streamHint" style="font-size:.72rem;color:#8b949e">mode simple</span>
+      </div>
+    </div>
+    <div id="streamWaitNotice" style="display:none;margin-top:8px;padding:6px 10px;
+      background:#1a1200;border:1px solid #d29922;border-radius:4px;font-size:.73rem;color:#d29922">
+      ⚡ Multi-stream : départ automatique <strong>1h en arrière</strong> — pause 10 min si rattrapé le temps réel
+    </div>
+  </div>
+
+  <div class="field-row" style="margin-top:10px">
+    <label>Max pages</label>
+    <input type="number" id="maxPages" value="3" min="1" max="50" style="width:80px"/>
+  </div>
+
+  <div class="toggle-row" style="margin-top:8px">
+    <input type="checkbox" id="showBrowser"/>
+    <label class="toggle-label" for="showBrowser">👁 Afficher le navigateur (debug)</label>
+  </div>
+
+  <div class="actions">
+    <button id="btnStart" onclick="startJob()">▶ Lancer</button>
+    <button class="danger" id="btnStop" onclick="stopJob()" style="display:none">⏹ Stop</button>
+    <button class="secondary" onclick="clearAll()">🗑 Reset</button>
+  </div>
+</div>
+
+<!-- ── Progression ── -->
+<div class="card">
+  <h2>📡 Progression</h2>
+
+  <div id="liveTicker">
+    <span class="ticker-date" id="tickerDate">—</span>
+    &nbsp;|&nbsp;
+    <span id="tickerPorts">—</span>
+    &nbsp;|&nbsp;
+    Total: <span class="ticker-count" id="tickerTotal">0</span>
+  </div>
+
+  <div id="log"></div>
+</div>
+
+<!-- ── Stats (continuous) ── -->
+<div class="card" id="statsCard" style="display:none">
+  <h2>📊 Stats en direct</h2>
+  <div class="stats-bar" style="grid-template-columns:repeat(5,1fr)">
+    <div class="stat-box"><div class="stat-num" id="statTicks">0</div><div class="stat-lbl">Ticks</div></div>
+    <div class="stat-box"><div class="stat-num" id="statPorts">0</div><div class="stat-lbl">Ports scrapés</div></div>
+    <div class="stat-box"><div class="stat-num" id="statTotal">0</div><div class="stat-lbl">Résultats</div></div>
+    <div class="stat-box"><div class="stat-num" id="statStreams" style="color:#f0883e">—</div><div class="stat-lbl">Streams</div></div>
+    <div class="stat-box"><div class="stat-num" id="statDate" style="font-size:.8rem">—</div><div class="stat-lbl">Dernier tick</div></div>
+  </div>
+  <div id="streamStatusBar" style="display:none;margin-top:8px;display:flex;flex-wrap:wrap;gap:4px"></div>
+</div>
+
+<!-- ── Résultats ── -->
+<div class="card" id="resultsCard" style="display:none">
+  <div class="results-header">
+    <h2>📋 Résultats <span class="badge" id="resultCount">0</span></h2>
+    <div style="display:flex;gap:8px">
+      <button class="secondary" id="btnDownload" onclick="downloadJSON()" disabled>⬇ NDJSON</button>
+      <button class="secondary" id="btnLS" onclick="openLS()" disabled>🚀 Logstash</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>IP</th><th>Port</th><th>Titre</th><th>Org</th>
+          <th>Ville</th><th>Composants</th><th>Tags</th><th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ── Fichiers sauvegardés ── -->
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+    <h2 style="margin:0">💾 Fichiers sauvegardés</h2>
+    <button class="secondary" style="padding:5px 12px;font-size:.78rem" onclick="loadFiles()">🔄 Refresh</button>
+  </div>
+  <div id="filesList" style="font-size:.78rem;color:#8b949e">Chargement…</div>
+</div>
+
+<!-- ── Logs ── -->
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+    <h2 style="margin:0">📋 Logs de scraping</h2>
+    <div style="display:flex;gap:8px">
+      <button class="secondary" style="padding:5px 12px;font-size:.78rem" onclick="loadLogs()">🔄 Refresh</button>
+      <button class="secondary" id="btnLogAutoRefresh" style="padding:5px 12px;font-size:.78rem" onclick="toggleLogAutoRefresh()">▶ Auto</button>
+    </div>
+  </div>
+
+  <!-- Log files list -->
+  <div id="logFilesList" style="font-size:.78rem;color:#8b949e;margin-bottom:12px">Chargement…</div>
+
+  <!-- Tail viewer -->
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+    <span style="font-size:.75rem;color:#8b949e">Tail — log du jour</span>
+    <div style="display:flex;gap:6px;align-items:center">
+      <input type="number" id="logTailN" value="50" min="10" max="500" style="width:70px;padding:4px 6px;font-size:.75rem"/>
+      <button class="secondary" style="padding:4px 10px;font-size:.75rem" onclick="tailLog()">Charger</button>
+    </div>
+  </div>
+  <div id="logTailView" style="background:#0d1117;border:1px solid #21262d;border-radius:4px;
+    padding:10px;font-size:.72rem;height:260px;overflow-y:auto;font-family:'Courier New',monospace"></div>
+</div>
+
+<!-- ── Logstash ── -->
+<div class="card" id="lsCard" style="display:none">
+  <h2>🚀 Logstash</h2>
+  <div style="display:grid;grid-template-columns:1fr 120px;gap:8px">
+    <input id="lsHost" value="localhost"/>
+    <input id="lsPort" type="number" value="5000"/>
+  </div>
+  <div class="actions" style="margin-top:10px">
+    <button onclick="sendLS()">Envoyer</button>
+    <button class="secondary" onclick="document.getElementById('lsCard').style.display='none'">Annuler</button>
+  </div>
+</div>
+
+<script>
+let currentJobId = null;
+let currentES = null;
+let selectedCountry = 'SE';
+let stats = { ticks: 0, ports: 0, total: 0 };
+let continuousRunning = false;
+let streamStatuses = {}; // streamId → { date, port, waiting }
+
+// ── Now ticker ────────────────────────────────────────────────────────────────
+function fmtShodanDate(d = new Date()) {
+  return d.toUTCString().replace(' GMT', '');
+}
+
+setInterval(() => {
+  if (document.getElementById('useDate').checked) {
+    document.getElementById('nowDisplay').textContent = '→ ' + fmtShodanDate();
+    buildQuery();
+  }
+}, 1000);
+
+// ── Country ───────────────────────────────────────────────────────────────────
+function pickCountry(btn) {
+  document.querySelectorAll('.country-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  selectedCountry = btn.dataset.code;
+  document.getElementById('customCountry').value = '';
+  buildQuery();
+}
+
+
+// ── Query builder ─────────────────────────────────────────────────────────────
+// Tous les champs se cumulent toujours. Aucun champ n'écrase les autres.
+function buildQuery() {
+  const parts = [];
+
+  // 1. Pays (toujours en premier)
+  const customCode = document.getElementById('customCountry').value.trim().toUpperCase();
+  const country = customCode || selectedCountry;
+  if (country) parts.push(`country:"${country}"`);
+
+  // 2. Filtres structurés
+  const port    = document.getElementById('portField').value.trim();
+  const product = document.getElementById('productField').value.trim();
+  const vuln    = document.getElementById('vulnField').value.trim();
+  if (port)    parts.push(`port:${port}`);
+  if (product) parts.push(`product:${product}`);
+  if (vuln)    parts.push(`vuln:${vuln}`);
+
+  // 3. Termes libres additionnels (s'ajoutent, n'écrasent pas)
+  const extra = document.getElementById('customQuery').value.trim();
+  if (extra) parts.push(extra);
+
+  // 4. Date (toujours en dernier)
+  if (document.getElementById('useDate').checked) {
+    parts.push(`Date: ${fmtShodanDate()}`);
+  }
+
+  document.getElementById('queryPreview').textContent = parts.join(' ');
+}
+
+function onCustomCountry(input) {
+  input.value = input.value.toUpperCase();
+  document.querySelectorAll('.country-btn').forEach(b => b.classList.remove('active'));
+  selectedCountry = '';
+  buildQuery();
+}
+
+function getBuiltQuery() {
+  return document.getElementById('queryPreview').textContent.trim();
+}
+
+// ── Presets — remplissent les champs structurés, ne touchent pas custom ───────
+function applyPreset(t) {
+  // Reset structured fields first
+  document.getElementById('portField').value    = '';
+  document.getElementById('productField').value = '';
+  document.getElementById('vulnField').value    = '';
+  document.getElementById('customQuery').value  = '';
+
+  if (t === 'port')    document.getElementById('portField').value    = '80';
+  if (t === 'product') document.getElementById('productField').value = 'nginx';
+  if (t === 'vuln')    document.getElementById('vulnField').value    = 'CVE-2021-44228';
+  buildQuery();
+}
+
+// ── Continuous toggle ─────────────────────────────────────────────────────────
+function toggleContinuous() {
+  const on = document.getElementById('continuous').checked;
+  document.getElementById('continuousOptions').style.display = on ? 'block' : 'none';
+  if (on) {
+    const n = parseInt(document.getElementById('streamCount').value) || 1;
+    const base = n > 1 ? new Date(Date.now() - 3600 * 1000) : new Date();
+    document.getElementById('startDateInput').value = toLocalDatetimeInput(base);
+  }
+}
+
+function onStreamCountChange(input) {
+  const n = parseInt(input.value) || 1;
+  const hint = document.getElementById('streamHint');
+  const notice = document.getElementById('streamWaitNotice');
+  if (n <= 1) {
+    hint.textContent = 'mode simple';
+    hint.style.color = '#8b949e';
+    notice.style.display = 'none';
+  } else {
+    hint.textContent = `${n} browsers en parallèle`;
+    hint.style.color = '#f0883e';
+    notice.style.display = 'block';
+    // Auto-set start date to now - 1h
+    const oneHourAgo = new Date(Date.now() - 3600 * 1000);
+    document.getElementById('startDateInput').value = toLocalDatetimeInput(oneHourAgo);
+  }
+}
+
+function toLocalDatetimeInput(d) {
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+// ── Log ───────────────────────────────────────────────────────────────────────
+function log(msg, cls = '') {
+  const el = document.getElementById('log');
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+}
+
+// ── Start job ─────────────────────────────────────────────────────────────────
+async function startJob() {
+  const query = getBuiltQuery();
+  if (!query) return log('Query vide !', 'log-warn');
+
+  const headless = !document.getElementById('showBrowser').checked;
+  const maxPages = parseInt(document.getElementById('maxPages').value) || 3;
+  const portByPort = document.getElementById('portByPort').checked;
+  const isContinuous = document.getElementById('continuous').checked;
+
+  // Close previous SSE
+  if (currentES) { currentES.close(); currentES = null; }
+
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnStop').style.display = isContinuous ? 'inline-block' : 'none';
+  document.getElementById('resultsCard').style.display = 'none';
+  document.getElementById('tbody').innerHTML = '';
+  stats = { ticks: 0, ports: 0, total: 0 };
+  continuousRunning = isContinuous;
+
+  if (isContinuous) {
+    document.getElementById('statsCard').style.display = 'block';
+    document.getElementById('liveTicker').style.display = 'block';
+    updateStats();
+  }
+
+  log(`Mode: ${isContinuous ? '🔄 continu' : portByPort ? '🔌 port/port' : '📄 simple'} | "${query}"`, 'log-info');
+  log(headless ? '🕶 headless' : '👁 navigateur visible', 'log-info');
+
+  let endpoint, body;
+  if (isContinuous) {
+    const startDateRaw = document.getElementById('startDateInput').value;
+    const maxPagesPort = parseInt(document.getElementById('maxPagesPort').value) || 1;
+    const streamCount = parseInt(document.getElementById('streamCount').value) || 1;
+    const baseQuery = query.replace(/\s*Date:\s*[A-Za-z,\s\d:]+$/, '').trim();
+
+    if (streamCount > 1) {
+      endpoint = '/api/scrape-multistream';
+      // Start date = now - 1h when multi-stream
+      const startDate = startDateRaw
+        ? new Date(startDateRaw).toISOString()
+        : new Date(Date.now() - 3600 * 1000).toISOString();
+      body = { baseQuery, startDate, maxPages: maxPagesPort, headless, portByPort, streamCount };
+      log(`🚀 Multi-stream ×${streamCount} | départ: ${new Date(startDate).toUTCString()}`, 'log-tick');
+      streamStatuses = {};
+      document.getElementById('statStreams').textContent = streamCount;
+    } else {
+      endpoint = '/api/scrape-continuous';
+      const startDate = startDateRaw ? new Date(startDateRaw).toISOString() : new Date().toISOString();
+      body = { baseQuery, startDate, maxPages: maxPagesPort, headless, portByPort };
+      log(`Start date: ${new Date(startDate).toUTCString()}`, 'log-tick');
+      document.getElementById('statStreams').textContent = '1';
+    }
+  } else if (portByPort) {
+    endpoint = '/api/scrape-ports';
+    body = { baseQuery: query, maxPages, headless };
+  } else {
+    endpoint = '/api/scrape';
+    body = { query, maxPages, headless };
+  }
+
+  const resp = await fetch(endpoint, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const { jobId } = await resp.json();
+  currentJobId = jobId;
+
+  // SSE
+  const es = new EventSource(`/api/progress/${jobId}`);
+  currentES = es;
+  es.onmessage = (e) => handleEvent(JSON.parse(e.data));
+}
+
+function handleEvent(d) {
+  switch (d.type) {
+    case 'page':
+      log(`→ Page ${d.page}: ${d.url}`, 'log-info'); break;
+    case 'results':
+      log(`✓ Page ${d.page}: ${d.count} résultats (total: ${d.total})`); break;
+    case 'facet_start':
+      log(`🔌 Fetch facet ports pour: ${d.query}`, 'log-port'); break;
+    case 'facet_done':
+      log(`🔌 ${d.ports.length} ports trouvés: ${d.ports.map(p=>p.port).join(', ')}`, 'log-port'); break;
+    case 'port_start':
+      log(`  → Port ${d.port} (${d.count} attendus)`, 'log-port'); break;
+    case 'port_done':
+      stats.ports++;
+      log(`  ✓ Port ${d.port}: ${d.count} résultats`, 'log-port');
+      if (d.results && d.results.length) appendRows(d.results);
+      break;
+    case 'multistream_start':
+      document.getElementById('statStreams').textContent = d.streamCount;
+      document.getElementById('streamStatusBar').style.display = 'flex';
+      log(`🚀 ${d.streamCount} streams démarrés depuis ${new Date(d.startDate).toUTCString()}`, 'log-tick');
+      break;
+    case 'tick':
+      stats.ticks++;
+      document.getElementById('tickerDate').textContent = d.date;
+      document.getElementById('statDate').textContent = d.date.slice(0,20)+'…';
+      document.getElementById('statTicks').textContent = stats.ticks;
+      if (d.streamId) {
+        streamStatuses[d.streamId] = { date: d.date, waiting: false };
+        renderStreamBar();
+        log(`🔄 [S${d.streamId}] #${d.tick}: ${d.date}`, 'log-tick');
+      } else {
+        log(`🔄 Tick #${d.tick}: ${d.date}`, 'log-tick');
+      }
+      break;
+    case 'stream_wait':
+      if (d.streamId) {
+        streamStatuses[d.streamId] = { date: d.date, waiting: true };
+        renderStreamBar();
+      }
+      log(`⏸ [S${d.streamId}] Rattrapé à ${d.date} — attente 10 min`, 'log-warn');
+      break;
+    case 'tick_done':
+      stats.total += d.count || 0;
+      updateStats();
+      if (d.results && d.results.length) appendRows(d.results);
+      break;
+    case 'done':
+      log(`✅ Terminé ! ${d.total} résultats`, 'log-info');
+      currentES && currentES.close();
+      document.getElementById('btnStart').disabled = false;
+      document.getElementById('btnStop').style.display = 'none';
+      continuousRunning = false;
+      finalizeResults(); break;
+    case 'error':
+      log(`❌ ${d.message}`, 'log-err');
+      currentES && currentES.close();
+      document.getElementById('btnStart').disabled = false;
+      document.getElementById('btnStop').style.display = 'none';
+      continuousRunning = false; break;
+    case 'continuous_stopped':
+      log(`⏹ Arrêté. Total: ${d.total}`, 'log-warn');
+      finalizeResults(); break;
+  }
+  updateStats();
+}
+
+// ── Stop ──────────────────────────────────────────────────────────────────────
+async function stopJob() {
+  if (!currentJobId) return;
+  await fetch(`/api/stop/${currentJobId}`, { method: 'POST' });
+  log('⏹ Arrêt demandé…', 'log-warn');
+  document.getElementById('btnStop').style.display = 'none';
+}
+
+// ── Results ───────────────────────────────────────────────────────────────────
+function appendRows(results) {
+  const tbody = document.getElementById('tbody');
+  results.forEach(r => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><a href="https://www.shodan.io/host/${r.ip}" target="_blank" class="ip">${esc(r.ip)}</a></td>
+      <td class="port-cell">${r.port||'-'}</td>
+      <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.title)}">${esc(r.title)||'-'}</td>
+      <td class="org-cell" title="${esc(r.org)}">${esc(r.org)||'-'}</td>
+      <td style="font-size:.7rem;color:#8b949e;white-space:nowrap">${esc(r.location||'').split(',').pop().trim()}</td>
+      <td>${(r.components||[]).map(c=>`<span class="tag">${esc(c)}</span>`).join('')}</td>
+      <td>${(r.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</td>
+      <td style="font-size:.68rem;color:#8b949e;white-space:nowrap">${(r.timestamp||'').slice(0,19)}</td>`;
+    tbody.appendChild(tr);
+  });
+
+  stats.total = tbody.children.length;
+  document.getElementById('resultCount').textContent = stats.total;
+  document.getElementById('tickerTotal').textContent = stats.total;
+  document.getElementById('resultsCard').style.display = 'block';
+  document.getElementById('btnDownload').disabled = false;
+  document.getElementById('btnLS').disabled = false;
+  updateStats();
+}
+
+async function finalizeResults() {
+  if (!currentJobId) return;
+  const r = await fetch(`/api/results/${currentJobId}`);
+  const { results } = await r.json();
+  if (!results || !results.length) return;
+  // Only add if table is still empty (port_done already pushed rows in continuous)
+  const tbody = document.getElementById('tbody');
+  if (tbody.children.length === 0) appendRows(results);
+  document.getElementById('btnDownload').disabled = false;
+  document.getElementById('btnLS').disabled = false;
+  document.getElementById('resultsCard').style.display = 'block';
+}
+
+function updateStats() {
+  document.getElementById('statPorts').textContent = stats.ports;
+  document.getElementById('statTotal').textContent = stats.total;
+  document.getElementById('statTicks').textContent = stats.ticks;
+  document.getElementById('tickerPorts').innerHTML =
+    `<span class="ticker-port">${stats.ports} ports</span>`;
+}
+
+function renderStreamBar() {
+  const bar = document.getElementById('streamStatusBar');
+  bar.style.display = 'flex';
+  bar.innerHTML = Object.entries(streamStatuses).map(([sid, s]) => {
+    const color = s.waiting ? '#d29922' : '#7ee787';
+    const label = s.waiting ? '⏸' : '▶';
+    const date = (s.date || '').slice(5, 19);
+    return `<div style="background:#0d1117;border:1px solid ${color};border-radius:4px;
+      padding:3px 8px;font-size:.68rem;color:${color};white-space:nowrap">
+      ${label} S${sid} ${date}
+    </div>`;
+  }).join('');
+}
+
+function clearAll() {
+  if (currentES) { currentES.close(); currentES = null; }
+  currentJobId = null;
+  continuousRunning = false;
+  stats = { ticks: 0, ports: 0, total: 0 };
+  document.getElementById('tbody').innerHTML = '';
+  document.getElementById('log').innerHTML = '';
+  document.getElementById('resultsCard').style.display = 'none';
+  document.getElementById('statsCard').style.display = 'none';
+  document.getElementById('liveTicker').style.display = 'none';
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnStop').style.display = 'none';
+  document.getElementById('lsCard').style.display = 'none';
+  streamStatuses = {};
+  document.getElementById('streamStatusBar').style.display = 'none';
+  document.getElementById('statStreams').textContent = '—';
+}
+
+function downloadJSON() { if (currentJobId) window.open(`/api/download/${currentJobId}`, '_blank'); }
+function openLS() { document.getElementById('lsCard').style.display = 'block'; }
+async function sendLS() {
+  if (!currentJobId) return;
+  const host = document.getElementById('lsHost').value;
+  const port = parseInt(document.getElementById('lsPort').value);
+  log(`Envoi vers Logstash ${host}:${port}…`, 'log-info');
+  const r = await fetch(`/api/send-logstash/${currentJobId}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ host, port }),
+  });
+  const data = await r.json();
+  if (data.error) log(`❌ ${data.error}`, 'log-err');
+  else log(`✅ ${data.sent} docs envoyés vers ${data.host}:${data.port}`);
+}
+
+function esc(s) {
+  if (!s) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── File saved notification ───────────────────────────────────────────────────
+// Intercept 'file' event from SSE
+const _origHandle = handleEvent;
+function handleEvent(d) {
+  if (d.type === 'file') {
+    log(`💾 Fichier: ${d.file}`, 'log-info');
+    loadFiles();
+    return;
+  }
+  if (d.type === 'done') {
+    loadFiles(); // refresh list when done
+  }
+  _origHandle(d);
+}
+
+// ── Files list ────────────────────────────────────────────────────────────────
+async function loadFiles() {
+  const res = await fetch('/api/files');
+  const files = await res.json();
+  const el = document.getElementById('filesList');
+
+  if (!files.length) {
+    el.innerHTML = '<span style="color:#8b949e">Aucun fichier pour l\'instant.</span>';
+    return;
+  }
+
+  // Group by country
+  const byCountry = {};
+  files.forEach(f => { (byCountry[f.country] = byCountry[f.country] || []).push(f); });
+
+  let html = '<table style="width:100%;border-collapse:collapse">';
+  html += '<thead><tr style="background:#21262d">'
+    + '<th style="padding:6px 10px;text-align:left;color:#8b949e">Pays</th>'
+    + '<th style="padding:6px 10px;text-align:left;color:#8b949e">Fichier</th>'
+    + '<th style="padding:6px 10px;text-align:right;color:#8b949e">Taille</th>'
+    + '<th style="padding:6px 10px;text-align:left;color:#8b949e">Date</th>'
+    + '<th style="padding:6px 10px"></th>'
+    + '</tr></thead><tbody>';
+
+  for (const [country, cfiles] of Object.entries(byCountry)) {
+    cfiles.forEach((f, i) => {
+      html += `<tr style="border-bottom:1px solid #21262d">
+        <td style="padding:6px 10px;color:#58a6ff;font-weight:bold">${i === 0 ? country : ''}</td>
+        <td style="padding:6px 10px;color:#c9d1d9;font-size:.75rem">${f.name}</td>
+        <td style="padding:6px 10px;text-align:right;color:#8b949e;white-space:nowrap">${fmtSize(f.size)}</td>
+        <td style="padding:6px 10px;color:#8b949e;font-size:.73rem;white-space:nowrap">${new Date(f.mtime).toLocaleString()}</td>
+        <td style="padding:6px 10px">
+          <a href="/api/files/download?path=${encodeURIComponent(f.path)}"
+             style="color:#58a6ff;font-size:.75rem;text-decoration:none">⬇ dl</a>
+        </td>
+      </tr>`;
+    });
+  }
+  html += '</tbody></table>';
+  el.innerHTML = html;
+}
+
+function fmtSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+  return (bytes/1024/1024).toFixed(2) + ' MB';
+}
+
+// ── Logs panel ────────────────────────────────────────────────────────────────
+let logAutoRefreshTimer = null;
+
+async function loadLogs() {
+  const res = await fetch('/api/logs');
+  const files = await res.json();
+  const el = document.getElementById('logFilesList');
+  if (!files.length) { el.innerHTML = '<span style="color:#8b949e">Aucun log.</span>'; return; }
+
+  let html = '<table style="width:100%;border-collapse:collapse">';
+  html += '<thead><tr style="background:#21262d">'
+    + '<th style="padding:5px 10px;text-align:left;color:#8b949e">Fichier</th>'
+    + '<th style="padding:5px 10px;text-align:right;color:#8b949e">Lignes</th>'
+    + '<th style="padding:5px 10px;text-align:right;color:#8b949e">Taille</th>'
+    + '<th style="padding:5px 10px;text-align:left;color:#8b949e">Modifié</th>'
+    + '<th style="padding:5px 10px"></th>'
+    + '</tr></thead><tbody>';
+
+  files.forEach(f => {
+    html += `<tr style="border-bottom:1px solid #21262d">
+      <td style="padding:5px 10px;color:#79c0ff;font-size:.75rem">${f.name}</td>
+      <td style="padding:5px 10px;text-align:right;color:#7ee787">${f.lines}</td>
+      <td style="padding:5px 10px;text-align:right;color:#8b949e;white-space:nowrap">${fmtSize(f.size)}</td>
+      <td style="padding:5px 10px;color:#8b949e;font-size:.73rem;white-space:nowrap">${new Date(f.mtime).toLocaleString()}</td>
+      <td style="padding:5px 10px;display:flex;gap:6px">
+        <a href="/api/logs/download?path=${encodeURIComponent(f.path)}"
+           style="color:#58a6ff;font-size:.73rem;text-decoration:none">⬇ dl</a>
+        <a href="#" style="color:#f0883e;font-size:.73rem;text-decoration:none"
+           onclick="viewLogFile('${esc(f.path)}');return false">👁 voir</a>
+      </td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  el.innerHTML = html;
+}
+
+async function tailLog() {
+  const n = parseInt(document.getElementById('logTailN').value) || 50;
+  const res = await fetch(`/api/logs/tail?n=${n}`);
+  const entries = await res.json();
+  renderLogEntries(entries);
+}
+
+async function viewLogFile(path) {
+  const res = await fetch(`/api/logs/read?path=${encodeURIComponent(path)}`);
+  if (!res.ok) { alert('Impossible de lire ce fichier'); return; }
+  const entries = await res.json();
+  const n = parseInt(document.getElementById('logTailN').value) || 50;
+  renderLogEntries(entries.slice(-n));
+}
+
+function renderLogEntries(entries) {
+  const el = document.getElementById('logTailView');
+  if (!entries.length) { el.innerHTML = '<span style="color:#8b949e">Aucune entrée.</span>'; return; }
+
+  el.innerHTML = entries.map(e => {
+    const ts = (e.ts || '').slice(11, 19);
+    const cls = logEntryClass(e);
+    const label = logEntryLabel(e);
+    return `<div class="${cls}" style="margin-bottom:2px;line-height:1.4">` +
+      `<span style="color:#8b949e;margin-right:6px">${ts}</span>` +
+      `<span style="margin-right:6px">${label}</span>` +
+      `<span style="opacity:.85">${logEntryBody(e)}</span></div>`;
+  }).join('');
+  el.scrollTop = el.scrollHeight;
+}
+
+function logEntryClass(e) {
+  if (e.event === 'tick' || e.event === 'tick_done') return 'log-tick';
+  if (e.event === 'port_start' || e.event === 'port_end') return 'log-port';
+  if (e.level === 'ERROR') return 'log-err';
+  if (e.level === 'WARN') return 'log-warn';
+  return 'log-info';
+}
+
+function logEntryLabel(e) {
+  const map = {
+    job_start: '▶ START', job_end: '✅ END', job_error: '❌ ERROR', job_stop: '⏹ STOP',
+    request: '→ REQ', page_result: '✓ PAGE', facet: '🔌 FACET',
+    port_start: '  → PORT', port_end: '  ✓ PORT', tick: '🔄 TICK',
+  };
+  return `<span style="opacity:.6">[${map[e.event] || e.event}]</span>`;
+}
+
+function logEntryBody(e) {
+  switch (e.event) {
+    case 'job_start':  return `jobId=${e.jobId} mode=${e.mode} country=${e.country} query="${esc(e.query)}"`;
+    case 'job_end':    return `jobId=${e.jobId} total=${e.total} ${e.durationMs}ms → ${esc(e.file||'')}`;
+    case 'job_error':  return `jobId=${e.jobId} ${esc(e.error)}`;
+    case 'job_stop':   return `jobId=${e.jobId} total=${e.total}`;
+    case 'request':    return `jobId=${e.jobId} p${e.page} ${esc(e.url)}`;
+    case 'page_result':return `jobId=${e.jobId} p${e.page} +${e.count} (total ${e.total})`;
+    case 'facet':      return `jobId=${e.jobId} ${e.portCount} ports: ${esc(e.ports)}`;
+    case 'port_start': return `jobId=${e.jobId} port=${e.port} expected=${e.expectedCount}${e.tick != null ? ' tick='+e.tick : ''}`;
+    case 'port_end':   return `jobId=${e.jobId} port=${e.port} got=${e.count}${e.tick != null ? ' tick='+e.tick : ''}`;
+    case 'tick':       return `jobId=${e.jobId} #${e.tick} ${esc(e.date)}`;
+    default: return JSON.stringify(e).slice(0, 120);
+  }
+}
+
+function toggleLogAutoRefresh() {
+  const btn = document.getElementById('btnLogAutoRefresh');
+  if (logAutoRefreshTimer) {
+    clearInterval(logAutoRefreshTimer);
+    logAutoRefreshTimer = null;
+    btn.textContent = '▶ Auto';
+    btn.style.borderColor = '';
+  } else {
+    tailLog(); loadLogs();
+    logAutoRefreshTimer = setInterval(() => { tailLog(); loadLogs(); }, 3000);
+    btn.textContent = '⏸ Auto';
+    btn.style.borderColor = '#7ee787';
+  }
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+buildQuery();
+loadFiles();
+loadLogs();
+tailLog();
+</script>
+</body>
+</html>

@@ -59,6 +59,9 @@ services:
     volumes:
       - ./logstash/pipeline:/usr/share/logstash/pipeline
       - ./logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml
+      - ./logstash/config/pipelines.yml:/usr/share/logstash/config/pipelines.yml
+      - ./shodan-scraper/data:/shodan-data:ro
+      - logstash_data:/usr/share/logstash/data
     depends_on:
       elasticsearch:
         condition: service_healthy
@@ -67,6 +70,8 @@ services:
 
 volumes:
   es_data:
+    driver: local
+  logstash_data:
     driver: local
 
 networks:

@@ -1,0 +1,18 @@
+[
+  {
+    "name": "cf_clearance",
+    "value": "beXpajHeYF6HR6qff9gfF_GutfGxlflFq3.g5Ejdvgk-1767949107-1.2.1.1-MNEoFScEdFN_DXWQVOiCMiwc2NdAdsPvSDCri1IwzSMr_pqGxsIX45dSDaSU2D5TGHB5dyE1XPJPa.7eMZ.cHYS3bII6YoLlDU971GZmOvyUapFaqBmLiLHZYpiHWkkrUNXGYPFCsyM4gG5sgmxFDrVNuc4bT2_OecNrn_zsW6m5ilhgI5ZuK9M.YMgtOUaG1y0IIWr9RWOYBFDVyl4nKKPyRDcj5euRFUhYH8r4EtA",
+    "domain": ".shodan.io",
+    "path": "/",
+    "httpOnly": false,
+    "secure": true
+  },
+  {
+    "name": "polito",
+    "value": "7429a3439ac3299bedd3c26ace7062e169c10b3168095908d4e92f8ddba53090!",
+    "domain": "www.shodan.io",
+    "path": "/",
+    "httpOnly": false,
+    "secure": false
+  }
+]

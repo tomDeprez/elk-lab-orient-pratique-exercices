@@ -1,0 +1,3 @@
+shodan-scraper/node_modules/*
+shodan-scraper/data/*
+shodan-scraper/logs/*
